@@ -1,0 +1,26 @@
+# Local debugging of the microservices configuration (Phase 2) before AKS.
+# Usage:  docker compose -f deploy/docker-compose.yml up --build
+# Then:   curl -X POST localhost:8080/experiments \
+#           -H 'Content-Type: application/json' \
+#           -d '{"population_size":100,"peak_count":100,"runs":3,"max_generations":100}'
+services:
+  fitness-service:
+    build: {context: .., dockerfile: deploy/Dockerfile.fitness}
+    ports: ["50051:50051"]
+
+  ga-worker:
+    build: {context: .., dockerfile: deploy/Dockerfile.worker}
+    environment:
+      FITNESS_BACKEND: grpc
+      FITNESS_TARGET: fitness-service:50051
+    depends_on: [fitness-service]
+    ports: ["8081:8081"]
+
+  orchestrator:
+    build: {context: .., dockerfile: deploy/Dockerfile.orchestrator}
+    environment:
+      WORKER_URL: http://ga-worker:8081
+      OUTPUT_DIR: /app/results
+    depends_on: [ga-worker]
+    ports: ["8080:8080"]
+    volumes: ["./results:/app/results"]

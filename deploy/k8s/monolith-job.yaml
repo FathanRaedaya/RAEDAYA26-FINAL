@@ -1,0 +1,22 @@
+# Monolithic baseline as a Job on the same cluster: equivalent hardware for both configurations. Occupies a node during baseline runs only.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: monolith-baseline
+spec:
+  template:
+    metadata:
+      labels: {app: monolith-baseline}
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: monolith
+          image: <REGISTRY>/ga-monolith:latest
+          args: ["--out", "/results"]
+          resources:
+            requests: {cpu: "1", memory: "512Mi"}
+            limits:   {cpu: "2", memory: "1Gi"}
+          volumeMounts: [{name: results, mountPath: /results}]
+      volumes:
+        - name: results
+          emptyDir: {}

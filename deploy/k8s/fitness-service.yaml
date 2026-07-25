@@ -1,0 +1,40 @@
+# Fitness Service: stateless, horizontally scalable.
+# Replica count k is an experiment-time variable; scale with:
+#   kubectl scale deployment fitness-service --replicas=<k>
+# Resource requests/limits: lightweight per call, sized for
+# concurrent evaluation requests. Values are starting points - tune empirically
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fitness-service
+  labels: {app: fitness-service}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: fitness-service}}
+  template:
+    metadata:
+      labels: {app: fitness-service}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "50051"
+    spec:
+      containers:
+        - name: fitness-service
+          image: <REGISTRY>/ga-fitness:latest
+          ports: [{containerPort: 50051}]
+          resources:
+            requests: {cpu: "500m", memory: "256Mi"}
+            limits:   {cpu: "1",    memory: "512Mi"}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fitness-service
+spec:
+  selector: {app: fitness-service}
+  ports: [{port: 50051, targetPort: 50051}]
+  # ClusterIP load-balances gRPC connections across replicas. Note: gRPC's
+  # persistent HTTP/2 connections pin to one replica per channel; for even
+  # spread across k replicas use a headless service + client-side round_robin,
+  # which is the documented follow-up if fitness becomes the bottleneck.
+  clusterIP: None

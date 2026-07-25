@@ -1,0 +1,16 @@
+# Fitness Service: stateless gRPC evaluation endpoint, horizontally scalable.
+FROM python:3.12-slim
+WORKDIR /app
+COPY requirements.txt requirements-services.txt ./
+RUN pip install --no-cache-dir -r requirements.txt -r requirements-services.txt
+COPY ga/ ./ga/
+COPY problems/ ./problems/
+COPY proto/ ./proto/
+COPY services/ ./services/
+COPY config.py .
+# Generate gRPC stubs at build time so the image is self-contained.
+RUN bash -c "python -m grpc_tools.protoc --proto_path=proto \
+      --python_out=proto --grpc_python_out=proto proto/fitness.proto && \
+      sed -i 's/^import fitness_pb2/from . import fitness_pb2/' proto/fitness_pb2_grpc.py"
+EXPOSE 50051
+ENTRYPOINT ["python", "-m", "services.fitness_server", "--port", "50051"]

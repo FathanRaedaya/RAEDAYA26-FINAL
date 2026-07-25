@@ -1,0 +1,6 @@
+# Phase 2 service dependencies (on top of requirements.txt)
+flask>=3.0
+requests>=2.31
+grpcio>=1.60
+grpcio-tools>=1.60
+protobuf>=4.25

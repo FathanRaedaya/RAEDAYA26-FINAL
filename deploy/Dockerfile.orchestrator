@@ -1,0 +1,10 @@
+# Orchestrator: experiment lifecycle, REST+JSON control plane. No GA logic.
+FROM python:3.12-slim
+WORKDIR /app
+COPY requirements.txt requirements-services.txt ./
+RUN pip install --no-cache-dir numpy flask requests
+COPY services/orchestrator_app.py ./services/orchestrator_app.py
+RUN touch services/__init__.py
+ENV WORKER_URL=http://ga-worker:8081 OUTPUT_DIR=/app/results
+EXPOSE 8080
+ENTRYPOINT ["python", "-m", "services.orchestrator_app", "--port", "8080"]

@@ -1,0 +1,16 @@
+# GA Worker: owns population state, runs the GA loop, evaluates via gRPC.
+FROM python:3.12-slim
+WORKDIR /app
+COPY requirements.txt requirements-services.txt ./
+RUN pip install --no-cache-dir -r requirements.txt -r requirements-services.txt
+COPY ga/ ./ga/
+COPY problems/ ./problems/
+COPY proto/ ./proto/
+COPY services/ ./services/
+COPY config.py .
+RUN bash -c "python -m grpc_tools.protoc --proto_path=proto \
+      --python_out=proto --grpc_python_out=proto proto/fitness.proto && \
+      sed -i 's/^import fitness_pb2/from . import fitness_pb2/' proto/fitness_pb2_grpc.py"
+ENV FITNESS_BACKEND=grpc FITNESS_TARGET=fitness-service:50051
+EXPOSE 8081
+ENTRYPOINT ["python", "-m", "services.worker_app", "--port", "8081"]

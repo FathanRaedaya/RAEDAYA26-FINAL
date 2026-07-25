@@ -1,0 +1,30 @@
+// Evaluation Interface contract (Section 3.2.5).
+//
+// Highest-frequency channel in the system: every chromosome, every
+// generation. gRPC + Protocol Buffers: chromosomes travel as packed bytes,
+// HTTP/2 multiplexes concurrent calls, and the .proto enforces the contract.
+//
+// Requests are self-contained (length, peak_count, peak_seed) so any
+// stateless replica can serve any request; peak matrices are deterministic
+// from the seed
+
+syntax = "proto3";
+
+package fitness;
+
+service FitnessService {
+  // Synchronous per-chromosome evaluation: accept a binary chromosome of
+  // length L, return a normalised fitness in [0, 1].
+  rpc Evaluate (EvaluateRequest) returns (EvaluateResponse);
+}
+
+message EvaluateRequest {
+  bytes chromosome = 1;   // bits packed MSB-first, ceil(length/8) bytes
+  uint32 length = 2;      // number of valid bits (N = 256 in experiments)
+  uint32 peak_count = 3;  // P-PEAKS instance: peak count
+  uint64 peak_seed = 4;   // P-PEAKS instance: peak matrix seed
+}
+
+message EvaluateResponse {
+  double fitness = 1;     // normalised Hamming similarity to nearest peak
+}

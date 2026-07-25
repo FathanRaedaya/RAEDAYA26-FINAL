@@ -1,0 +1,35 @@
+# Orchestrator: coordination layer only, single replica.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orchestrator
+  labels: {app: orchestrator}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: orchestrator}}
+  template:
+    metadata:
+      labels: {app: orchestrator}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+    spec:
+      containers:
+        - name: orchestrator
+          image: <REGISTRY>/ga-orchestrator:latest
+          ports: [{containerPort: 8080}]
+          env:
+            - {name: WORKER_URL, value: "http://ga-worker:8081"}
+            - {name: OUTPUT_DIR, value: "/app/results"}
+          resources:
+            requests: {cpu: "250m", memory: "128Mi"}
+            limits:   {cpu: "500m", memory: "256Mi"}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: orchestrator
+spec:
+  selector: {app: orchestrator}
+  ports: [{port: 8080, targetPort: 8080}]
+  type: LoadBalancer   # external entry point for submitting experiments

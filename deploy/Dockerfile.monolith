@@ -1,0 +1,9 @@
+# Monolithic baseline image. Runs on the same cluster as the distributed configurations so hardware is equivalent.
+FROM python:3.12-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY ga/ ./ga/
+COPY problems/ ./problems/
+COPY config.py run_baseline.py ./
+ENTRYPOINT ["python", "run_baseline.py"]
