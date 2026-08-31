@@ -44,6 +44,15 @@ def build_summary(rows: list[dict]) -> dict:
     lat = [r.get("grpc_latency_mean_ms") for r in rows]
     if any(v is not None for v in lat):
         summary["grpc_latency_mean_ms"] = _ms(lat)
+    # Island cells: preserve island_count and migration overhead, matching
+    # services.island_results.build_island_summary's computation.
+    if r0.get("island_count") is not None:
+        summary["island_count"] = r0["island_count"]
+        summary["migration_overhead_total_s"] = {
+            "mean": sum(r["migration_overhead_total_s"] for r in rows) / len(rows),
+            "std": 0.0 if len(rows) < 2 else pstdev(
+                [r["migration_overhead_total_s"] for r in rows]),
+        }
     return summary
 
 

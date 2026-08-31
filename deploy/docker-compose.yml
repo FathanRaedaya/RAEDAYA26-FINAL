@@ -1,9 +1,13 @@
-# Local debugging of the microservices configuration (Phase 2) before AKS.
+# Local debugging of the microservices architecture (Phase 2) before AKS.
 # Usage:  docker compose -f deploy/docker-compose.yml up --build
 # Then:   curl -X POST localhost:8080/experiments \
 #           -H 'Content-Type: application/json' \
 #           -d '{"population_size":100,"peak_count":100,"runs":3,"max_generations":100}'
 services:
+  rabbitmq:
+    image: rabbitmq:3-alpine
+    ports: ["5672:5672"]
+
   fitness-service:
     build: {context: .., dockerfile: deploy/Dockerfile.fitness}
     ports: ["50051:50051"]

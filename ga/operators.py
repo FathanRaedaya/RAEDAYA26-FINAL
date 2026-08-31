@@ -1,5 +1,5 @@
 """Genetic operators: tournament selection, two-point crossover, bit-flip
-mutation, and termination. For both phases."""
+mutation, and termination. For all three phases."""
 
 from __future__ import annotations
 

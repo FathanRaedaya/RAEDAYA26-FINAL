@@ -1,0 +1,45 @@
+{
+  "configuration": "island-I4",
+  "problem": "P-PEAKS(N=256,P=200)",
+  "population_size": 500,
+  "peak_count": 200,
+  "runs": 15,
+  "final_best_fitness": {
+    "mean": 1.0,
+    "std": 0.0
+  },
+  "wall_time_s": {
+    "mean": 33.71797173817952,
+    "std": 2.20618623689915
+  },
+  "cpu_time_s": {
+    "mean": 58.524285006733336,
+    "std": 3.835680450672171
+  },
+  "peak_rss_mb": {
+    "mean": 68.04401041666667,
+    "std": 1.636728052048613
+  },
+  "evaluation_throughput": {
+    "mean": 1834.7446904551248,
+    "std": 7.6552100319019045
+  },
+  "total_evaluations": {
+    "mean": 61855.2,
+    "std": 3917.615111263484
+  },
+  "optimum_success_rate": 1.0,
+  "generations_to_optimum": {
+    "mean": 123.33333333333333,
+    "std": 7.888106377466155
+  },
+  "grpc_latency_mean_ms": {
+    "mean": 2.070486056206676,
+    "std": 0.009137271982480441
+  },
+  "island_count": 4,
+  "migration_overhead_total_s": {
+    "mean": 0.14447930906644615,
+    "std": 0.010250649497037153
+  }
+}

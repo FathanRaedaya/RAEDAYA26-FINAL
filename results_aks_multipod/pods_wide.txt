@@ -1,0 +1,24 @@
+NAME                                   READY   STATUS    RESTARTS   AGE   IP             NODE                                NOMINATED NODE   READINESS GATES
+fitness-0                              1/1     Running   0          10m   10.244.0.190   aks-nodepool1-23375124-vmss000000   <none>           <none>
+fitness-1                              1/1     Running   0          10m   10.244.0.168   aks-nodepool1-23375124-vmss000000   <none>           <none>
+fitness-2                              1/1     Running   0          10m   10.244.0.34    aks-nodepool1-23375124-vmss000000   <none>           <none>
+fitness-3                              1/1     Running   0          10m   10.244.0.17    aks-nodepool1-23375124-vmss000000   <none>           <none>
+island-orchestrator-7f5fd55d88-rmvvb   1/1     Running   0          10m   10.244.0.244   aks-nodepool1-23375124-vmss000000   <none>           <none>
+island-worker-0                        1/1     Running   0          10m   10.244.0.4     aks-nodepool1-23375124-vmss000000   <none>           <none>
+island-worker-1                        1/1     Running   0          10m   10.244.0.86    aks-nodepool1-23375124-vmss000000   <none>           <none>
+island-worker-2                        1/1     Running   0          10m   10.244.0.174   aks-nodepool1-23375124-vmss000000   <none>           <none>
+island-worker-3                        1/1     Running   0          10m   10.244.0.178   aks-nodepool1-23375124-vmss000000   <none>           <none>
+rabbitmq-6bdf9f9b6f-cmtv6              1/1     Running   0          10m   10.244.0.23    aks-nodepool1-23375124-vmss000000   <none>           <none>
+NAME                                STATUS   ROLES    AGE   VERSION   INTERNAL-IP   EXTERNAL-IP   OS-IMAGE             KERNEL-VERSION     CONTAINER-RUNTIME
+aks-nodepool1-23375124-vmss000000   Ready    <none>   22m   v1.35.6   10.224.0.4    <none>        Ubuntu 24.04.4 LTS   6.8.0-1059-azure   containerd://2.3.2-1
+NAME                             READY   AGE
+statefulset.apps/fitness         4/4     10m
+statefulset.apps/island-worker   4/4     10m
+
+NAME                          TYPE        CLUSTER-IP     EXTERNAL-IP   PORT(S)     AGE
+service/fitness               ClusterIP   None           <none>        50051/TCP   10m
+service/fitness-service       ClusterIP   10.0.60.22     <none>        50051/TCP   10m
+service/island-orchestrator   ClusterIP   10.0.134.209   <none>        8080/TCP    10m
+service/island-worker         ClusterIP   None           <none>        8082/TCP    10m
+service/kubernetes            ClusterIP   10.0.0.1       <none>        443/TCP     23m
+service/rabbitmq              ClusterIP   10.0.147.255   <none>        5672/TCP    10m

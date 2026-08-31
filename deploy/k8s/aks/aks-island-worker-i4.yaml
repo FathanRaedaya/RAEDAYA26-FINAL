@@ -1,0 +1,89 @@
+# AKS variant of island-worker.yaml, I=4.
+#
+# DEPLOYABILITY ARTEFACT, NOT A MEASUREMENT ARTEFACT.
+# Identical architecture to the kind manifest: a StatefulSet whose stable
+# ordinal IS the island index, a ring of ISLAND_COUNT islands migrating over
+# RabbitMQ, each island bound to its own fitness replica by stable DNS. The only
+# changes are the CPU *request* (a scheduling reservation) and a shortened
+# verification workload (RUNS=3). Limits are unchanged from the kind manifests.
+#
+# SINGLE-NODE CONSTRAINT, unchanged and still load-bearing. A run's wall time is
+# the span from the earliest island loop start to the latest island loop end, so
+# every timestamp must come from one machine clock. The podAffinity below pins
+# all islands to one node. On AKS this also means the node pool must have a node
+# large enough to hold the whole ring; see AKS_MULTIPOD.md.
+#
+# Island count: this file is I=4. Apply it with aks-fitness-statefulset-i4.yaml,
+# which carries the matching replicas: 4 and request 250m. For I=2 use
+# aks-island-worker.yaml with aks-fitness-statefulset.yaml instead.
+apiVersion: v1
+kind: Service
+metadata:
+  name: island-worker
+  labels: {app: island-worker}
+spec:
+  clusterIP: None          # headless: required to govern a StatefulSet
+  selector: {app: island-worker}
+  ports: [{port: 8082, targetPort: 8082}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: island-worker
+  labels: {app: island-worker}
+spec:
+  serviceName: island-worker
+  replicas: 4              # I -- keep ISLAND_COUNT below in step
+  podManagementPolicy: Parallel   # islands start together; ordinal start-up
+                                  # would stall the ring behind pod 0
+  selector: {matchLabels: {app: island-worker}}
+  template:
+    metadata:
+      labels: {app: island-worker}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8082"
+    spec:
+      affinity:
+        podAffinity:
+          # Co-locate every island on one node (see SINGLE-NODE CONSTRAINT).
+          # The first pod schedules freely: with no pods yet matching the
+          # selector the requirement is vacuously satisfied.
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels: {app: island-worker}
+              topologyKey: kubernetes.io/hostname
+      containers:
+        - name: island
+          image: <REGISTRY>/ga-island:v1
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "services.island_app"]
+          env:
+            # ISLAND_INDEX is deliberately unset: the entrypoint derives it from
+            # the pod ordinal in the hostname.
+            - {name: ISLAND_COUNT,     value: "4"}
+            - {name: NPOP,             value: "500"}
+            - {name: PEAKS,            value: "100"}
+            - {name: RUN_INDEX,        value: "0"}
+            # Verification workload only: enough runs to show the ring forms,
+            # migrates, converges and reports. Not a measurement sample.
+            - {name: RUNS,             value: "3"}
+            - {name: MAX_GENERATIONS,  value: "500"}
+            - {name: RUN_ID,           value: "aksverify"}
+            - {name: RABBIT_HOST,      value: "rabbitmq"}
+            # Dedicated fitness replica per island, by stable StatefulSet DNS.
+            # "{i}" expands to this island's index.
+            - {name: FITNESS_TARGET,   value: "fitness-{i}.fitness:50051"}
+            - {name: ORCHESTRATOR_URL, value: "http://island-orchestrator:8080"}
+            - {name: BARRIER_TIMEOUT_S, value: "3600"}
+            # A StatefulSet pod's restartPolicy is always Always, so a container
+            # that exits 0 is restarted and would replay every run. Idle instead
+            # and release the pods by scaling the StatefulSet to 0.
+            - {name: IDLE_AFTER_COMPLETE, value: "1"}
+          resources:
+            # request 500m -> 200m at I=4. Reservation only; an island is
+            # network-blocked rather than CPU-bound (~0.46 core measured), so a
+            # smaller reservation still admits the ring on a 4 vCPU node. Four
+            # islands at 200m reserve 800m, against 600m for two at 300m.
+            requests: {cpu: "200m", memory: "256Mi"}
+            limits:   {cpu: "2",    memory: "512Mi"}

@@ -1,0 +1,36 @@
+{
+  "configuration": "monolithic",
+  "problem": "P-PEAKS(N=256,P=2000)",
+  "population_size": 500,
+  "peak_count": 2000,
+  "runs": 5,
+  "final_best_fitness": {
+    "mean": 1.0,
+    "std": 0.0
+  },
+  "wall_time_s": {
+    "mean": 18.45379269699988,
+    "std": 1.039453117869959
+  },
+  "cpu_time_s": {
+    "mean": 19.496531217799998,
+    "std": 1.0870718490901705
+  },
+  "peak_rss_mb": {
+    "mean": 38.2453125,
+    "std": 0.1588341005085967
+  },
+  "evaluation_throughput": {
+    "mean": 3011.721396641872,
+    "std": 17.48255521433258
+  },
+  "total_evaluations": {
+    "mean": 55589.6,
+    "std": 3348.8811624182786
+  },
+  "optimum_success_rate": 1.0,
+  "generations_to_optimum": {
+    "mean": 110.4,
+    "std": 6.711184694225007
+  }
+}

@@ -3,14 +3,20 @@
 from __future__ import annotations
 
 import platform
-import resource
 import time
 from dataclasses import dataclass, field, asdict
 from statistics import mean, pstdev
 
+try:
+    import resource
+except ImportError:
+    resource = None
+
 
 def _peak_rss_mb() -> float:
     """Peak resident set size in MB. ru_maxrss is KB on Linux, bytes on macOS."""
+    if resource is None:
+        return 0.0
     rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     return rss / (1024 * 1024) if platform.system() == "Darwin" else rss / 1024
 
@@ -29,7 +35,7 @@ class RunResult:
     """Metrics for a single run"""
 
     # configuration
-    configuration: str            # "monolithic" | "microservices"
+    configuration: str            # "monolithic" | "microservices" | "island-I{count}"
     problem: str
     run_index: int
     peak_seed: int
@@ -54,9 +60,11 @@ class RunResult:
     cpu_utilisation_pct: float | None = None
     memory_mb_prometheus: float | None = None
 
-    # fields applicable only to the microservices config (null here)
+    # fields applicable only to distributed architectures (null here)
     grpc_latency_mean_ms: float | None = None
     grpc_latency_max_ms: float | None = None
+    migration_overhead_total_s: float | None = None
+    island_count: int | None = None
 
     # convergence trace 
     convergence: list[GenerationRecord] = field(default_factory=list)

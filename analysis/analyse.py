@@ -1,7 +1,7 @@
-"""Statistical analysis of experiment results (Section 3.3.5).
+"""Statistical analysis of experiment results.
 
 Loads the per-run JSON files written by every architecture and produces the
-statistical comparisons the dissertation commits to:
+statistical comparisons:
 
   * Mann-Whitney U test for pairwise configuration comparisons (non-parametric,
     no normality assumption).
@@ -9,7 +9,7 @@ statistical comparisons the dissertation commits to:
     (alpha' = 0.05 / 3 ~= 0.017).
   * Vargha-Delaney A12 effect size, with large/medium/small interpretation.
   * Crossover-point regression: fits execution time vs peak count P per
-    configuration and solves for the intersection (Eq. 3.3).
+    configuration and solves for the intersection.
 
 The script is metric-agnostic for the pairwise tests: it compares any numeric
 per-run field (default: wall_time_s and final_best_fitness). It reads the same
@@ -19,7 +19,7 @@ so no change to the emitting code is required.
 Usage:
     python analyse.py --results results
     python analyse.py --results results --metric wall_time_s
-    python analyse.py --results results --crossover      # H3 regression only
+    python analyse.py --results results --crossover      # crossover regression only
 """
 
 from __future__ import annotations
@@ -72,6 +72,27 @@ def load_cells(results_dir: str) -> list[Cell]:
     return cells
 
 
+def dedupe_cells(cells: list[Cell]) -> list[Cell]:
+    """Collapse cells that share a (configuration, population, peak) key.
+
+    A well-formed results dir has at most one file per key. Duplicates mean
+    stray or misnamed files; keep the one with the most runs and warn rather
+    than compare like-for-like. Applied once, before any analysis, so the
+    pairwise tests and the crossover regression see the same set of cells.
+    """
+    seen: dict[tuple[str, int, int], Cell] = {}
+    for c in cells:
+        k = (c.configuration, c.population_size, c.peak_count)
+        if k in seen:
+            print(f"  WARNING: duplicate cell {k} "
+                  f"({len(seen[k].rows)} vs {len(c.rows)} runs) -- keeping the larger")
+            if len(c.rows) > len(seen[k].rows):
+                seen[k] = c
+        else:
+            seen[k] = c
+    return list(seen.values())
+
+
 # --------------------------------------------------------------------------- #
 #  Effect size
 # --------------------------------------------------------------------------- #
@@ -101,23 +122,9 @@ def a12_magnitude(a12: float) -> str:
 # --------------------------------------------------------------------------- #
 def pairwise(cells: list[Cell], metric: str) -> None:
     """Mann-Whitney U + Bonferroni + A12 for every configuration pair within
-    each (population, peak) cell that has 2+ configurations."""
+    each (population, peak) cell that has 2+ configurations. Expects cells
+    already passed through dedupe_cells()."""
     # Group cells by (population, peak); within a group, compare configurations.
-    # Guard: a well-formed results dir has at most one file per
-    # (configuration, population, peak). Duplicates mean stray/misnamed files;
-    # keep the one with the most runs and warn rather than compare like-for-like.
-    seen: dict[tuple[str, int, int], Cell] = {}
-    for c in cells:
-        k = (c.configuration, c.population_size, c.peak_count)
-        if k in seen:
-            print(f"  WARNING: duplicate cell {k} "
-                  f"({len(seen[k].rows)} vs {len(c.rows)} runs) -- keeping the larger")
-            if len(c.rows) > len(seen[k].rows):
-                seen[k] = c
-        else:
-            seen[k] = c
-    cells = list(seen.values())
-
     groups: dict[tuple[int, int], list[Cell]] = {}
     for c in cells:
         groups.setdefault(c.key, []).append(c)
@@ -142,7 +149,7 @@ def pairwise(cells: list[Cell], metric: str) -> None:
             # Identical/zero-variance samples (e.g. every run hit fitness 1.0 in
             # both configs): scipy's tie-handling for this case varies by
             # version (some return p=1.0, older ones return nan with a
-            # RuntimeWarning). Detect it explicitly so the report is correct
+            # RuntimeWarning). Detect it explicitly so the output is correct
             # and version-independent rather than trusting scipy's edge case.
             if np.array_equal(np.sort(a), np.sort(b)):
                 print(f"  {ca.configuration:>13} vs {cb.configuration:<13} "
@@ -169,13 +176,13 @@ def pairwise(cells: list[Cell], metric: str) -> None:
 
 
 # --------------------------------------------------------------------------- #
-#  Crossover-point regression (H3, Eq. 3.3)
+#  Crossover-point regression
 # --------------------------------------------------------------------------- #
 def crossover(cells: list[Cell], metric: str = "wall_time_s") -> None:
     """Fit metric vs peak_count per configuration (at fixed population) and
     solve for pairwise line intersections."""
-    print(f"\n{'='*72}\nCrossover-point regression on '{metric}' vs P "
-          f"(Eq. 3.3)\n{'='*72}")
+    print(f"\n{'='*72}\nCrossover-point regression on '{metric}' vs P"
+          f"\n{'='*72}")
 
     # Group by (configuration, population); one mean per distinct peak count.
     by_config: dict[tuple[str, int], dict[int, float]] = {}
@@ -183,10 +190,10 @@ def crossover(cells: list[Cell], metric: str = "wall_time_s") -> None:
         vals = c.values(metric)
         if len(vals):
             d = by_config.setdefault((c.configuration, c.population_size), {})
-            # If a peak count repeats (stray file), keep the larger sample.
-            if c.peak_count not in d:
-                d[c.peak_count] = float(np.mean(vals))
+            # Unique per (configuration, population, peak) after dedupe_cells().
+            d[c.peak_count] = float(np.median(vals))
 
+    ranges: dict[tuple[str, int], tuple[float, float]] = {}
     fits: dict[tuple[str, int], tuple[float, float]] = {}
     for (config, npop), pmap in by_config.items():
         pts = sorted(pmap.items())
@@ -196,6 +203,7 @@ def crossover(cells: list[Cell], metric: str = "wall_time_s") -> None:
         ys = np.array([v for _, v in pts], dtype=float)
         slope, intercept = np.polyfit(xs, ys, 1)
         fits[(config, npop)] = (slope, intercept)
+        ranges[(config, npop)] = (float(xs.min()), float(xs.max()))
         print(f"\n  {config} (Npop={npop}): {metric} ~= "
               f"{slope:.6g} * P + {intercept:.4g}   "
               f"over P in {sorted(int(x) for x in xs)}")
@@ -210,7 +218,15 @@ def crossover(cells: list[Cell], metric: str = "wall_time_s") -> None:
                 continue
             p_star = (ib - ia) / (sa - sb)
             printed = True
-            note = "within" if p_star > 0 else "extrapolated (negative)"
+            lo_a, hi_a = ranges[(ca, npop)]
+            lo_b, hi_b = ranges[(cb, npop)]
+            lo, hi = max(lo_a, lo_b), min(hi_a, hi_b)
+            if p_star <= 0:
+                note = "extrapolated (negative)"
+            elif lo <= p_star <= hi:
+                note = f"within the fitted range P in [{lo:.0f}, {hi:.0f}]"
+            else:
+                note = f"extrapolated beyond the fitted range P in [{lo:.0f}, {hi:.0f}]"
             print(f"\n  Crossover {ca} x {cb} (Npop={npop}): P* = {p_star:.1f}  [{note}]")
 
     if not fits:
@@ -230,10 +246,10 @@ def main() -> None:
                     help="metric for pairwise tests (default: wall_time_s "
                          "and final_best_fitness)")
     ap.add_argument("--crossover", action="store_true",
-                    help="run only the H3 crossover regression")
+                    help="run only the crossover regression")
     args = ap.parse_args()
 
-    cells = load_cells(args.results)
+    cells = dedupe_cells(load_cells(args.results))
     if not cells:
         print(f"No *_runs.json found in '{args.results}'.")
         return

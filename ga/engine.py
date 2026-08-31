@@ -1,5 +1,5 @@
 """Monolithic GA engine (Phase 1): generational replacement with elitism,
-single process. The baseline that Phase 2 extends."""
+single process. The baseline that Phases 2 and 3 extend."""
 
 from __future__ import annotations
 
@@ -28,6 +28,8 @@ class MonolithicGA:
         self.fitness = fitness
         self.cfg = config
         self.on_generation = None
+        self.migration = None
+        self.external_stop = None
 
     # Population helpers
     def _initialise(self, rng) -> Population:
@@ -84,6 +86,8 @@ class MonolithicGA:
             self.on_generation(instr._records[-1])
 
         while not cfg.termination.should_stop(generation, best.fitness, fit.maximize):
+            if self.external_stop is not None and self.external_stop():
+                break
             generation += 1
 
             ordered = sorted(
@@ -102,6 +106,10 @@ class MonolithicGA:
 
             self._evaluate(offspring, instr)
             population = Population(elites + offspring)
+
+            if self.migration is not None:
+                population = self.migration.apply(
+                    generation, population, rng, fit.maximize)
 
             best = population.best(fit.maximize)
             instr.record_generation(

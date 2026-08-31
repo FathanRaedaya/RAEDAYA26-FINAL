@@ -1,0 +1,96 @@
+# Island workers: one island of the Phase 3 model per pod.
+#
+# A StatefulSet rather than a Deployment because the stable ordinal in the pod
+# name IS the island index: island-worker-0 .. island-worker-(I-1). The
+# entrypoint parses it from the hostname, so nothing has to hand out identities
+# and a restarted pod comes back as the same island.
+#
+# SINGLE-NODE CONSTRAINT. Every island pod must land on one node. The run's
+# wall time is measured from the earliest island loop start to the latest
+# island loop end, so the timestamps have to come from one machine clock;
+# across nodes, clock skew would be folded straight into the headline metric.
+# The podAffinity below enforces it, and kind's default single-node cluster
+# satisfies it trivially. Cross-node island deployment is out of scope.
+#
+# Scale to I islands with:
+#   kubectl scale statefulset island-worker --replicas=<I>
+# ISLAND_COUNT must be edited to match; the islands form a ring of a size they
+# each need to know, and a mismatch would leave the ring open.
+apiVersion: v1
+kind: Service
+metadata:
+  name: island-worker
+  labels: {app: island-worker}
+spec:
+  clusterIP: None          # headless: required to govern a StatefulSet
+  selector: {app: island-worker}
+  ports: [{port: 8082, targetPort: 8082}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: island-worker
+  labels: {app: island-worker}
+spec:
+  serviceName: island-worker
+  replicas: 4              # I -- keep ISLAND_COUNT below in step
+  podManagementPolicy: Parallel   # islands start together; ordinal start-up
+                                  # would stall the ring behind pod 0
+  selector: {matchLabels: {app: island-worker}}
+  template:
+    metadata:
+      labels: {app: island-worker}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8082"
+    spec:
+      affinity:
+        podAffinity:
+          # Co-locate every island on one node (see SINGLE-NODE CONSTRAINT).
+          # The first pod schedules freely: with no pods yet matching the
+          # selector the requirement is vacuously satisfied, which is what
+          # makes self-referential affinity usable at all.
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels: {app: island-worker}
+              topologyKey: kubernetes.io/hostname
+      containers:
+        - name: island
+          image: ga-island:kind
+          imagePullPolicy: IfNotPresent   # kind load docker-image, never pulled
+          command: ["python", "-m", "services.island_app"]
+          env:
+            # ISLAND_INDEX is deliberately unset: the entrypoint derives it from
+            # the pod ordinal in the hostname.
+            - {name: ISLAND_COUNT,     value: "4"}
+            - {name: NPOP,             value: "500"}
+            - {name: PEAKS,            value: "100"}
+            - {name: RUN_INDEX,        value: "0"}
+            - {name: RUNS,             value: "15"}
+            - {name: MAX_GENERATIONS,  value: "500"}
+            - {name: RUN_ID,           value: "multipod"}
+            - {name: RABBIT_HOST,      value: "rabbitmq"}
+            # Dedicated fitness replica per island, by stable StatefulSet DNS.
+            # "{i}" expands to this island's index. Addressing the load-balanced
+            # Service name instead lets gRPC pin several islands to one replica,
+            # which is the pathology this addresses.
+            - {name: FITNESS_TARGET,   value: "fitness-{i}.fitness:50051"}
+            - {name: ORCHESTRATOR_URL, value: "http://island-orchestrator:8080"}
+            - {name: BARRIER_TIMEOUT_S, value: "3600"}
+            # A StatefulSet pod's restartPolicy is always Always, so a container
+            # that exits 0 is restarted and would replay every run. Idle instead
+            # and release the pods by scaling the StatefulSet to 0.
+            - {name: IDLE_AFTER_COMPLETE, value: "1"}
+          resources:
+            # An island is network-blocked, not CPU-bound: with per-chromosome
+            # gRPC it spends most of each generation waiting on round trips.
+            # Measured at ~0.46 core sustained while serving ~500 evaluations/s,
+            # so a full reserved core was idle capacity the evaluation tier
+            # needed more. A 1-core limit still clipped brief bursts (3-6
+            # throttle events per island), hence limit 2 to remove the ceiling
+            # entirely while the reservation stays at 500m.
+            # Both values are an experimental control: identical for every island
+            # count, and verified by cgroup throttle counters rather than
+            # assumed.
+            requests: {cpu: "500m", memory: "256Mi"}
+            limits:   {cpu: "2",    memory: "512Mi"}

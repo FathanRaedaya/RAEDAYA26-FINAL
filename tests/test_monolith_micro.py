@@ -1,6 +1,6 @@
 """Test suite: Phase 1 correctness + Phase 2 equivalence.
 
-Run from the repo root:  python tests/test.py
+Run from the repo root:  python tests/test_monolith_micro.py
 Exit code 0 iff every check passes. No third-party test framework needed.
 
 Checks:

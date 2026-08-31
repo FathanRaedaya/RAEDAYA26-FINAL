@@ -11,13 +11,12 @@ env/
 proto/fitness_pb2.py
 proto/fitness_pb2_grpc.py
 
-# Experiment output (regenerate via run_baseline.py / the services)
-results/
-deploy/results/
-
 # Windows "downloaded from internet" metadata streams
 *:Zone.Identifier
 
 # Local editor config
 .vscode/
 .idea/
+
+# docker-compose output (deploy/docker-compose.yml mounts ./results)
+deploy/results/

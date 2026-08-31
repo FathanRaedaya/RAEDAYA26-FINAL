@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
         - name: orchestrator
-          image: <REGISTRY>/ga-orchestrator:latest
+          image: <REGISTRY>/ga-orchestrator:v1
           ports: [{containerPort: 8080}]
           env:
             - {name: WORKER_URL, value: "http://ga-worker:8081"}

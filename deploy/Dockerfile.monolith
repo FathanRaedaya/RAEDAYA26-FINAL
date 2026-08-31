@@ -1,4 +1,4 @@
-# Monolithic baseline image. Runs on the same cluster as the distributed configurations so hardware is equivalent.
+# Monolithic baseline image. Runs on the same cluster as the distributed architectures so hardware is equivalent.
 FROM python:3.12-slim
 WORKDIR /app
 COPY requirements.txt .

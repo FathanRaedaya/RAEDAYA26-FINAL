@@ -19,13 +19,19 @@ from problems import PPeaks
 CHROMOSOME_LENGTH = 256     # N
 MAX_GENERATIONS = 500       # G
 CROSSOVER_RATE = 0.9        # pc
-MUTATION_RATE = 1.0 / 256   # pm = 1/L  (default 1/L is used directly)
+MUTATION_RATE = 1.0 / CHROMOSOME_LENGTH   # pm = 1/L
 TOURNAMENT_K = 2            # k
 ELITE_SIZE = 1
 N_RUNS = 30                 # independent runs per cell
 OPTIMUM = 1.0
 
 MASTER_SEED = 20260101
+
+#  Island Model parameters
+MIGRATION_INTERVAL = 10     # dg
+MIGRATION_SIZE = 5          # m
+E1_ISLAND_COUNT = 4         # island count for the E1 comparison
+E3_ISLAND_COUNTS = (2, 4, 8, 16)  # island-count sweep (E3)
 
 
 @dataclass(frozen=True)
@@ -41,11 +47,11 @@ class Cell:
 
 
 def monolith_cells() -> list[Cell]:
-    """E1 population sweep at P=1000, plus E2 peak-sweep extras at Npop=500.
-    The (500, 1000) cell is shared between E1 and E2. Peak-sweep values were
-    calibrated so the sweep crosses the communication/compute regimes (H3)."""
-    e1 = [Cell(npop, 1000) for npop in (100, 250, 500, 1000)]   # H1, H2
-    e2_extra = [Cell(500, 5000), Cell(500, 20000)]              # H3 (P sweep)
+    """E1 population sweep at P=100, plus E2 peak-sweep extras at Npop=500.
+    The (500, 100) cell is shared between E1 and E2, giving the P sweep
+    P in {100, 200, 1000} for the crossover regression."""
+    e1 = [Cell(npop, 100) for npop in (100, 250, 500, 1000)]    # E1 population sweep
+    e2_extra = [Cell(500, 200), Cell(500, 1000)]                # E2 peak sweep
     return e1 + e2_extra
 
 
@@ -68,9 +74,29 @@ def build_engine(cell: Cell, max_generations: int | None = None) -> EngineConfig
         elitism=ELITE_SIZE,
         selection=TournamentSelection(k=TOURNAMENT_K),
         crossover=TwoPointCrossover(rate=CROSSOVER_RATE),
-        mutation=BitFlipMutation(),  
+        mutation=BitFlipMutation(rate=MUTATION_RATE),
         termination=Termination(
             max_generations=max_generations or MAX_GENERATIONS,
             target_fitness=OPTIMUM,
         ),
     )
+
+
+def derive_island_worker_seed(population_size: int, peak_count: int,
+                              run_index: int, island_index: int) -> int:
+    """Return the worker seed for one island of a cell+run. The peak seed
+    stays shared, so every island solves the same instance."""
+    ss = np.random.SeedSequence(
+        entropy=MASTER_SEED,
+        spawn_key=(population_size, peak_count, run_index, 100 + island_index),
+    )
+    return int(ss.generate_state(1)[0])
+
+
+def island_cells() -> list[tuple["Cell", int]]:
+    """E1 at I=4 across the population sweep, plus the E3 island-count sweep
+    at Npop=500, P=100. Returns (cell, island_count) pairs; the
+    (500, 100, I=4) cell is shared between E1 and E3."""
+    e1 = [(Cell(npop, 100), E1_ISLAND_COUNT) for npop in (100, 250, 500, 1000)]
+    e3 = [(Cell(500, 100), i) for i in E3_ISLAND_COUNTS if i != E1_ISLAND_COUNT]
+    return e1 + e3

@@ -5,12 +5,28 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from dataclasses import asdict
 from pathlib import Path
 
 from ga import MonolithicGA, aggregate
 from ga.instrumentation import RunResult
 import config
+
+FILE_KINDS = ("runs", "summary", "convergence")
+
+
+def check_no_existing_results(out_dir: Path, cells: list[config.Cell]) -> None:
+    """Refuse to run if any target cell's output files already exist."""
+    existing = [out_dir / f"{cell.label}_{kind}.json"
+                for cell in cells for kind in FILE_KINDS
+                if (out_dir / f"{cell.label}_{kind}.json").exists()]
+    if existing:
+        listing = "\n  ".join(str(f) for f in existing)
+        print(f"ABORT: output files already exist (existing results are "
+              f"never overwritten):\n  {listing}\npoint --out at a fresh "
+              f"directory", file=sys.stderr)
+        raise SystemExit(1)
 
 
 def run_cell(cell: config.Cell, n_runs: int, max_gen: int | None) -> list[RunResult]:
@@ -105,6 +121,7 @@ def main() -> None:
         cells, n_runs, max_gen = config.monolith_cells(), (args.runs or config.N_RUNS), None
 
     out_dir = Path(args.out)
+    check_no_existing_results(out_dir, cells)
     print(f"Monolithic GA baseline  |  cells={len(cells)}  runs/cell={n_runs}  "
           f"max_gen={max_gen or config.MAX_GENERATIONS}\n")
 

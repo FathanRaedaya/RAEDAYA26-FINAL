@@ -1,0 +1,81 @@
+# Fitness tier as a StatefulSet: one dedicated replica per island, addressed by
+# stable DNS.
+#
+# WHY THIS EXISTS. The Deployment form in fitness-service.yaml puts R replicas
+# behind one Service. A gRPC channel opens a single HTTP/2 connection and pins to
+# one replica for its lifetime, so I islands land on R replicas by an assignment
+# nobody chose and nothing repeats. Measured at I=4, R=2: per-island evaluation
+# latency came out at ~1.9 ms for an island alone on a replica, ~7.5 ms at three
+# per replica, ~10 ms at four, and run wall time varied 4.8x across three runs of
+# the identical cell.
+#
+# A StatefulSet gives each replica a stable hostname, so island i can target
+# fitness-i.fitness:50051 directly. The assignment becomes deterministic and
+# every island gets uncontended service. Replica count must equal the island
+# count.
+#
+# This is an EXPERIMENTAL CONTROL, not a deployment detail: the same provisioning
+# policy must hold across every architecture that evaluates over gRPC, or the
+# architectures are not comparable.
+#
+# fitness-service.yaml is left untouched; it is the Phase 2 / AKS artefact.
+apiVersion: v1
+kind: Service
+metadata:
+  name: fitness
+  labels: {app: fitness}
+spec:
+  clusterIP: None        # headless: governs the StatefulSet and gives each pod
+                         # stable DNS as fitness-<ordinal>.fitness
+  selector: {app: fitness}
+  ports: [{port: 50051, targetPort: 50051}]
+---
+# Load-balanced name for clients that do not want a specific replica; the flat
+# microservices worker keeps using fitness-service:50051 unchanged.
+apiVersion: v1
+kind: Service
+metadata:
+  name: fitness-service
+  labels: {app: fitness}
+spec:
+  selector: {app: fitness}
+  ports: [{port: 50051, targetPort: 50051}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: fitness
+  labels: {app: fitness}
+spec:
+  serviceName: fitness
+  replicas: 4                     # MUST equal the island count
+  podManagementPolicy: Parallel    # all replicas up together; the islands gate
+                                   # on each other and would otherwise wait
+  selector: {matchLabels: {app: fitness}}
+  template:
+    metadata:
+      labels: {app: fitness}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "50051"
+    spec:
+      containers:
+        - name: fitness
+          image: ga-fitness:kind
+          imagePullPolicy: IfNotPresent
+          ports: [{containerPort: 50051}]
+          readinessProbe:
+            tcpSocket: {port: 50051}
+            initialDelaySeconds: 2
+            periodSeconds: 3
+            failureThreshold: 20
+          resources:
+            # Measured, not guessed. Serving one island's serial request stream
+            # costs ~0.78 core sustained (75 s CPU over a 96 s calibration),
+            # almost all of it per-call gRPC and protobuf overhead rather than
+            # P-PEAKS arithmetic. The limit is what governs performance and is
+            # held constant across every architecture; the request is only a
+            # scheduling reservation, set so that I=8 (8 fitness + 8 island pods)
+            # is admissible on a 16-core node.
+            requests: {cpu: "900m",  memory: "256Mi"}
+            limits:   {cpu: "2500m", memory: "512Mi"}

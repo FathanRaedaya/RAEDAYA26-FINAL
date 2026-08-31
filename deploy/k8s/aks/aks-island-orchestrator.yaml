@@ -1,0 +1,52 @@
+# AKS variant of island-orchestrator.yaml.
+#
+# DEPLOYABILITY ARTEFACT, NOT A MEASUREMENT ARTEFACT.
+# Unchanged in behaviour: it does not dispatch work, it aggregates a run once
+# ISLAND_COUNT distinct islands have reported it, and it serves the islands'
+# start gate. Only the CPU request is reduced.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: island-orchestrator
+  labels: {app: island-orchestrator}
+spec:
+  replicas: 1              # single replica: run state is in memory
+  selector: {matchLabels: {app: island-orchestrator}}
+  template:
+    metadata:
+      labels: {app: island-orchestrator}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+    spec:
+      containers:
+        - name: orchestrator
+          image: <REGISTRY>/ga-island:v1
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "services.orchestrator_app", "--port", "8080"]
+          ports: [{containerPort: 8080}]
+          env:
+            - {name: ISLAND_OUTPUT_DIR, value: "/app/results_multipod"}
+            - {name: OUTPUT_DIR, value: "/app/results_multipod"}
+            - {name: WORKER_URL, value: "http://ga-worker:8081"}
+          volumeMounts:
+            - {name: results, mountPath: /app/results_multipod}
+          resources:
+            # request 250m -> 150m. Reservation only.
+            requests: {cpu: "150m", memory: "128Mi"}
+            limits:   {cpu: "1",    memory: "256Mi"}
+      volumes:
+        # emptyDir: results live for the cluster's lifetime and are retrieved
+        # with kubectl cp before teardown. Deliberately not a hostPath; the
+        # results directories in the repo are frozen and must not be written to
+        # by a container.
+        - name: results
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: island-orchestrator
+spec:
+  selector: {app: island-orchestrator}
+  ports: [{port: 8080, targetPort: 8080}]

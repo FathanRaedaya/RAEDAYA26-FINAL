@@ -1,6 +1,6 @@
 """Benchmark problem plugins, each implementing the FitnessFunction interface.
 
-P-PEAKS is the experimental benchmark (Section 3.3.2). OneMax is a self-test
+P-PEAKS is the experimental benchmark. OneMax is a self-test
 problem only, not used in any experiment.
 """
 

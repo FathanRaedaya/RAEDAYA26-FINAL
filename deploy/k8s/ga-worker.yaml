@@ -1,6 +1,6 @@
 # GA Worker: stateful by design.
 # CPU-bound and memory-intensive -> higher CPU request than other services
-# One replica in Phase 2.
+# One replica in Phase 2; Phase 3 scales this to island count I.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -18,7 +18,7 @@ spec:
     spec:
       containers:
         - name: ga-worker
-          image: <REGISTRY>/ga-worker:latest
+          image: <REGISTRY>/ga-worker:v1
           ports: [{containerPort: 8081}]
           env:
             - {name: FITNESS_BACKEND, value: "grpc"}

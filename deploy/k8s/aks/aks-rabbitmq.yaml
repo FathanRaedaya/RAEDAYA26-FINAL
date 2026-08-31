@@ -1,0 +1,51 @@
+# AKS variant of rabbitmq.yaml.
+#
+# DEPLOYABILITY ARTEFACT, NOT A MEASUREMENT ARTEFACT.
+# The only difference from deploy/k8s/rabbitmq.yaml is the CPU *request*, which
+# is a scheduling reservation and nothing else. Limits are left identical to the
+# kind manifests so the diff is unambiguous. On a 4 vCPU node the sum of the
+# limits exceeds the node, so pods contend; that is expected and is exactly why
+# no timing collected under this manifest may be compared with the kind results.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rabbitmq
+  labels: {app: rabbitmq}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: rabbitmq}}
+  template:
+    metadata:
+      labels: {app: rabbitmq}
+    spec:
+      containers:
+        - name: rabbitmq
+          image: rabbitmq:3-alpine
+          ports: [{containerPort: 5672}]
+          # RabbitMQ logs ~55 s to start ("Time to start RabbitMQ: 54771 ms"),
+          # so without a probe the pod reports Running long before AMQP is
+          # usable and clients fail against a broker Kubernetes calls healthy.
+          # A TCP connect to 5672 tests the AMQP listener itself; note that
+          # `rabbitmq-diagnostics ping` tests Erlang distribution instead and
+          # returns false negatives on a broker that is serving AMQP fine.
+          # This probe covers the whole boot: no manual sleep is needed anywhere
+          # in the AKS sequence.
+          readinessProbe:
+            tcpSocket: {port: 5672}
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 30      # tolerates ~160 s of boot
+          resources:
+            # request 500m -> 250m. Reservation only; the broker's actual demand
+            # (~0.6 core at I=4) is unchanged and is governed by the limit.
+            requests: {cpu: "250m",  memory: "256Mi"}
+            limits:   {cpu: "2",     memory: "512Mi"}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rabbitmq
+spec:
+  selector: {app: rabbitmq}
+  ports: [{port: 5672, targetPort: 5672}]

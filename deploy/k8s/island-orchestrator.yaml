@@ -1,0 +1,65 @@
+# Orchestrator for island experiments.
+#
+# Separate from orchestrator.yaml (Phase 2) on purpose:
+#   * it runs the ga-island image, because aggregating a run row needs config.py
+#     and regenerate_summaries.py, which the Phase 2 orchestrator image lacks;
+#   * it is named island-orchestrator, so applying it alongside the Phase 2
+#     manifests cannot collide on the Service name.
+#
+# It does not dispatch work. The islands are started by the StatefulSet and POST
+# their own results here; a run is aggregated once ISLAND_COUNT distinct islands
+# have reported it, using the same services.island_results code run_islands.py
+# uses. It also serves as the islands' inter-run barrier via
+# GET /island-runs/<run_id>.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: island-orchestrator
+  labels: {app: island-orchestrator}
+spec:
+  replicas: 1              # single replica: run state is in memory
+  selector: {matchLabels: {app: island-orchestrator}}
+  template:
+    metadata:
+      labels: {app: island-orchestrator}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+    spec:
+      containers:
+        - name: orchestrator
+          image: ga-island:kind
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "services.orchestrator_app", "--port", "8080"]
+          ports: [{containerPort: 8080}]
+          env:
+            - {name: ISLAND_OUTPUT_DIR, value: "/app/results_multipod"}
+            # Same mounted volume: the flat-microservices comparator writes here
+            # through the Phase 2 /experiments path, so one kubectl cp collects
+            # every architecture's results together.
+            - {name: OUTPUT_DIR, value: "/app/results_multipod"}
+            - {name: WORKER_URL, value: "http://ga-worker:8081"}
+          volumeMounts:
+            - {name: results, mountPath: /app/results_multipod}
+          resources:
+            # Raised from 500m: islands poll the start gate every 50 ms while
+            # waiting, so the 500m ceiling clipped it 54 times. Small load, but
+            # gate latency sits just outside the measured window and should not
+            # be throttled either.
+            requests: {cpu: "250m", memory: "128Mi"}
+            limits:   {cpu: "1",    memory: "256Mi"}
+      volumes:
+        # emptyDir: results live for the cluster's lifetime and are retrieved
+        # with kubectl cp before teardown. Deliberately not a hostPath; the
+        # results directories in the repo are frozen and must not be written to
+        # by a container.
+        - name: results
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: island-orchestrator
+spec:
+  selector: {app: island-orchestrator}
+  ports: [{port: 8080, targetPort: 8080}]

@@ -1,4 +1,4 @@
-// Evaluation Interface contract (Section 3.2.5).
+// Evaluation Interface contract.
 //
 // Highest-frequency channel in the system: every chromosome, every
 // generation. gRPC + Protocol Buffers: chromosomes travel as packed bytes,

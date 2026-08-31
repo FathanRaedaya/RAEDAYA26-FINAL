@@ -1,0 +1,40 @@
+{
+  "configuration": "microservices",
+  "problem": "P-PEAKS(N=256,P=1000)",
+  "population_size": 500,
+  "peak_count": 1000,
+  "runs": 15,
+  "final_best_fitness": {
+    "mean": 1.0,
+    "std": 0.0
+  },
+  "wall_time_s": {
+    "mean": 79.56358317393327,
+    "std": 5.2900801942044975
+  },
+  "cpu_time_s": {
+    "mean": 19.91944348,
+    "std": 0.9886035234080872
+  },
+  "peak_rss_mb": {
+    "mean": 74.421875,
+    "std": 1.2137442271039336
+  },
+  "evaluation_throughput": {
+    "mean": 651.7356582188431,
+    "std": 46.84191217949479
+  },
+  "total_evaluations": {
+    "mean": 51697.4,
+    "std": 3069.5598772462477
+  },
+  "optimum_success_rate": 1.0,
+  "generations_to_optimum": {
+    "mean": 102.6,
+    "std": 6.151422599691879
+  },
+  "grpc_latency_mean_ms": {
+    "mean": 1.5003666476030333,
+    "std": 0.1114967778211632
+  }
+}

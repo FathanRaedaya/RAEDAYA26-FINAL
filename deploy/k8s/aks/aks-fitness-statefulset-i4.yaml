@@ -1,0 +1,69 @@
+# AKS variant of fitness-statefulset.yaml, I=4.
+#
+# DEPLOYABILITY ARTEFACT, NOT A MEASUREMENT ARTEFACT.
+# The architecture is unchanged: one dedicated fitness replica per island,
+# addressed by stable StatefulSet DNS as fitness-<ordinal>.fitness:50051, which
+# is what stops a gRPC channel pinning several islands onto one replica. Only
+# the CPU *request* is reduced, so the tier fits the ~2.5 usable vCPU of a
+# 4 vCPU student-quota node. Limits are identical to the kind manifests.
+#
+# replicas MUST equal the island count in aks-island-worker-i4.yaml.
+#   I=4 (this file): request 250m each -> 1000m reserved
+#   I=2 (aks-fitness-statefulset.yaml): request 400m each -> 800m
+apiVersion: v1
+kind: Service
+metadata:
+  name: fitness
+  labels: {app: fitness}
+spec:
+  clusterIP: None        # headless: governs the StatefulSet and gives each pod
+                         # stable DNS as fitness-<ordinal>.fitness
+  selector: {app: fitness}
+  ports: [{port: 50051, targetPort: 50051}]
+---
+# Load-balanced name kept for parity with the kind manifests; the island model
+# does not use it.
+apiVersion: v1
+kind: Service
+metadata:
+  name: fitness-service
+  labels: {app: fitness}
+spec:
+  selector: {app: fitness}
+  ports: [{port: 50051, targetPort: 50051}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: fitness
+  labels: {app: fitness}
+spec:
+  serviceName: fitness
+  replicas: 4                     # MUST equal the island count
+  podManagementPolicy: Parallel    # all replicas up together; the islands gate
+                                   # on each other and would otherwise wait
+  selector: {matchLabels: {app: fitness}}
+  template:
+    metadata:
+      labels: {app: fitness}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "50051"
+    spec:
+      containers:
+        - name: fitness
+          image: <REGISTRY>/ga-fitness:v1
+          imagePullPolicy: IfNotPresent
+          ports: [{containerPort: 50051}]
+          readinessProbe:
+            tcpSocket: {port: 50051}
+            initialDelaySeconds: 2
+            periodSeconds: 3
+            failureThreshold: 20
+          resources:
+            # request 900m -> 250m at I=4. Reservation only. The measured demand
+            # (~0.78 core serving one island) has not changed; on this node the
+            # tier simply cannot be given what it asks for, which is why timings
+            # here measure deployability and nothing else.
+            requests: {cpu: "250m",  memory: "256Mi"}
+            limits:   {cpu: "2500m", memory: "512Mi"}

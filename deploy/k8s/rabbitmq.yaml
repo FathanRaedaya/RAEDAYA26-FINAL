@@ -1,0 +1,48 @@
+# Message Broker: single replica, moderate memory for queue persistence.
+# Relays ring migration between island workers.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rabbitmq
+  labels: {app: rabbitmq}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: rabbitmq}}
+  template:
+    metadata:
+      labels: {app: rabbitmq}
+    spec:
+      containers:
+        - name: rabbitmq
+          image: rabbitmq:3-alpine
+          ports: [{containerPort: 5672}]
+          # RabbitMQ logs ~55 s to start ("Time to start RabbitMQ: 54771 ms"),
+          # so without a probe the pod reports Running long before AMQP is
+          # usable and clients fail against a broker Kubernetes calls healthy.
+          # A TCP connect to 5672 tests the AMQP listener itself; note that
+          # `rabbitmq-diagnostics ping` tests Erlang distribution instead and
+          # returns false negatives on a broker that is serving AMQP fine.
+          readinessProbe:
+            tcpSocket: {port: 5672}
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 30      # tolerates ~160 s of boot
+          resources:
+            # Raised from 500m. At I=4 the 500m ceiling throttled the broker 574
+            # times for 30.7 s of CPU while it used only 31.7 s; it wanted
+            # roughly 0.6 core and was capped at 0.5. Every island polls the stop
+            # exchange once per generation and migrates every dg generations, so
+            # broker load scales with islands x generations and a throttled
+            # broker adds latency inside measured wall time. Sized with headroom
+            # for I=8.
+            requests: {cpu: "500m",  memory: "256Mi"}
+            limits:   {cpu: "2",     memory: "512Mi"}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rabbitmq
+spec:
+  selector: {app: rabbitmq}
+  ports: [{port: 5672, targetPort: 5672}]

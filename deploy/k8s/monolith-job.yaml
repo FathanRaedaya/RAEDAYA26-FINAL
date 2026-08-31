@@ -1,4 +1,4 @@
-# Monolithic baseline as a Job on the same cluster: equivalent hardware for both configurations. Occupies a node during baseline runs only.
+# Monolithic baseline as a Job on the same cluster: equivalent hardware for all three architectures. Occupies a node during baseline runs only.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -11,8 +11,16 @@ spec:
       restartPolicy: Never
       containers:
         - name: monolith
-          image: <REGISTRY>/ga-monolith:latest
-          args: ["--out", "/results"]
+          image: <REGISTRY>/ga-monolith:v1
+          command: ["sh", "-c"]
+          # The container sleeps after the run so `kubectl cp` has a running
+          # container to exec into. `kubectl cp` runs `tar` inside the target
+          # container; a completed pod has no running container to exec into,
+          # so a plain `python run_baseline.py ...` entrypoint here would leave
+          # no way to retrieve /results before the pod is deleted. On failure,
+          # touch a marker file rather than let the poll loop below exhaust
+          # silently against a directory that will never get the expected file.
+          args: ["python run_baseline.py --npop 500 --peaks 100 --runs 3 --out /results || touch /results/FAILED; sleep 300"]
           resources:
             requests: {cpu: "1", memory: "512Mi"}
             limits:   {cpu: "2", memory: "1Gi"}

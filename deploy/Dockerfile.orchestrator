@@ -2,7 +2,7 @@
 FROM python:3.12-slim
 WORKDIR /app
 COPY requirements.txt requirements-services.txt ./
-RUN pip install --no-cache-dir numpy flask requests
+RUN pip install --no-cache-dir -r requirements.txt -r requirements-services.txt
 COPY services/orchestrator_app.py ./services/orchestrator_app.py
 RUN touch services/__init__.py
 ENV WORKER_URL=http://ga-worker:8081 OUTPUT_DIR=/app/results

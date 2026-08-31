@@ -1,5 +1,5 @@
 """Core population data structures: Individual (genome + cached fitness)
-and Population (ordered collection). For both phases."""
+and Population (ordered collection). For all three phases."""
 
 from __future__ import annotations
 

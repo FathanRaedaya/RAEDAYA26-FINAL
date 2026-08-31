@@ -20,7 +20,7 @@ spec:
     spec:
       containers:
         - name: fitness-service
-          image: <REGISTRY>/ga-fitness:latest
+          image: <REGISTRY>/ga-fitness:v1
           ports: [{containerPort: 50051}]
           resources:
             requests: {cpu: "500m", memory: "256Mi"}
@@ -33,8 +33,10 @@ metadata:
 spec:
   selector: {app: fitness-service}
   ports: [{port: 50051, targetPort: 50051}]
-  # ClusterIP load-balances gRPC connections across replicas. Note: gRPC's
-  # persistent HTTP/2 connections pin to one replica per channel; for even
-  # spread across k replicas use a headless service + client-side round_robin,
-  # which is the documented follow-up if fitness becomes the bottleneck.
-  clusterIP: None
+  # A ClusterIP Service balances at connection setup rather than per request.
+  # gRPC opens one long-lived HTTP/2 connection per channel and multiplexes
+  # every evaluation down it, so a client pins to whichever replica won that
+  # single decision and stays there for the whole run. This is the channel
+  # pinning pathology measured in the island campaign. The fix used there is a
+  # headless Service plus a StatefulSet. That gives each island a stable
+  # per-ordinal DNS name and a dedicated replica. See fitness-statefulset.yaml.

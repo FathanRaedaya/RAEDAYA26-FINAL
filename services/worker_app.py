@@ -22,8 +22,24 @@ from services.worker import WorkerGA
 app = Flask(__name__)
 
 
-def _build_client(length: int, peak_count: int, peak_seed: int):
+_VALID_BACKENDS = ("grpc", "inprocess")
+
+
+def _check_backend_env() -> str:
+    """Validate FITNESS_BACKEND rather than silently defaulting to
+    in-process on an unset, misspelled, or wrong-case value."""
     backend = os.environ.get("FITNESS_BACKEND", "inprocess")
+    if backend not in _VALID_BACKENDS:
+        raise SystemExit(
+            f"FITNESS_BACKEND={backend!r} is not valid; must be 'grpc' or "
+            f"'inprocess' (unset defaults to 'inprocess'). Refusing to "
+            f"start rather than silently falling back to in-process fitness."
+        )
+    return backend
+
+
+def _build_client(length: int, peak_count: int, peak_seed: int):
+    backend = _check_backend_env()
     if backend == "grpc":
         from services.fitness_client import GrpcFitnessClient
         target = os.environ.get("FITNESS_TARGET", "fitness-service:50051")
@@ -106,4 +122,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="GA Worker service.")
     parser.add_argument("--port", type=int, default=8081)
     args = parser.parse_args()
+    _check_backend_env()
     app.run(host="0.0.0.0", port=args.port)
